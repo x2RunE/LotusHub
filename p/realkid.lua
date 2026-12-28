@@ -1,5 +1,5 @@
 local CONFIG = {
-    URL  = "http://103.238.234.27:1901/bfapi/post",
+    URL  = "http://103.238.235.148:999/bfapi/post",
     NOTE = "realkid",
 
     SCAN_INTERVAL   = 5,
