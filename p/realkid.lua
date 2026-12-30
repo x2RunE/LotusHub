@@ -7,6 +7,10 @@ local CONFIG = {
     CASTLE_REPOST   = 10,
     CASTLE_RADIUS   = 1000,
 
+    LOW_PLAYER_MAX   = 2,
+    LOW_PLAYER_WAIT  = 20,    
+    LOW_PLAYER_ELITE = false, 
+
     BATCH = true,
 }
 
@@ -162,39 +166,84 @@ local RARE_BOSS = {
     "Soul Reaper", "Cursed Captain", "Darkbeard", "Cake Queen"
 }
 
+-- 5 boss của Rainbow Haki, đều ở Sea 3. Trái: tên trong game, phải: tên gửi lên API.
+-- Captain Elephant phải gửi là "Elephant": API thấy chữ "Captain" thì hiểu thành Cursed Captain (Sea 2) rồi từ chối.
+-- Không tính là sự kiện khi xét server ít người, vì Stone và Captain Elephant gần như server nào cũng có.
+local HAKI_BOSS = {
+    { "Stone", "Stone" },
+    { "Hydra Leader", "Hydra Leader" },
+    { "Kilo Admiral", "Kilo Admiral" },
+    { "Captain Elephant", "Elephant" },
+    { "Beautiful Pirate", "Beautiful Pirate" },
+}
+
+local startedAt = os.clock()
+
 local function collect()
     local out = {}
+    local event = false -- server đang có sự kiện, kể cả khi chưa tới lượt post lại
 
     for i = 1, #ELITE do
         local name = ELITE[i]
-        if findAliveMob(name) and due("elite:" .. name, CONFIG.REPOST_INTERVAL) then
-            local p = base(); p.Type = "Elite"; p.Elite = name
-            out[#out + 1] = p
+        if findAliveMob(name) then
+            event = event or CONFIG.LOW_PLAYER_ELITE
+            if due("elite:" .. name, CONFIG.REPOST_INTERVAL) then
+                local p = base(); p.Type = "Elite"; p.Elite = name
+                out[#out + 1] = p
+            end
         end
     end
 
     for i = 1, #RARE_BOSS do
         local name = RARE_BOSS[i]
-        if findAliveMob(name) and due("boss:" .. name, CONFIG.REPOST_INTERVAL) then
-            local p = base(); p.Type = "Rare Boss"; p["Rare Boss"] = name
+        if findAliveMob(name) then
+            event = true
+            if due("boss:" .. name, CONFIG.REPOST_INTERVAL) then
+                local p = base(); p.Type = "Rare Boss"; p["Rare Boss"] = name
+                out[#out + 1] = p
+            end
+        end
+    end
+
+    if SEA == 3 then
+        for i = 1, #HAKI_BOSS do
+            local name, label = HAKI_BOSS[i][1], HAKI_BOSS[i][2]
+            if findAliveMob(name) and due("haki:" .. name, CONFIG.REPOST_INTERVAL) then
+                local p = base(); p.Type = "Rare Boss"; p["Rare Boss"] = label
+                out[#out + 1] = p
+            end
+        end
+    end
+
+    if SEA == 3 and raidIsRunning() then
+        event = true
+        if due("castle", CONFIG.CASTLE_REPOST) then
+            local p = base(); p.Type = "Castle"
             out[#out + 1] = p
         end
     end
 
-    if SEA == 3 and raidIsRunning() and due("castle", CONFIG.CASTLE_REPOST) then
-        local p = base(); p.Type = "Castle"
-        out[#out + 1] = p
-    end
-
     local map = Workspace:FindFirstChild("Map")
-    if map and map:FindFirstChild("MysticIsland") and due("mirage", CONFIG.REPOST_INTERVAL) then
-        local p = base(); p.Type = "Mirage"; p.timetonight = getSecondsToNightStart()
-        out[#out + 1] = p
+    if map and map:FindFirstChild("MysticIsland") then
+        event = true
+        if due("mirage", CONFIG.REPOST_INTERVAL) then
+            local p = base(); p.Type = "Mirage"; p.timetonight = getSecondsToNightStart()
+            out[#out + 1] = p
+        end
     end
 
-    if getMoon() == "8/8" and getMoonPhase() == "Full Moon" and due("moon", CONFIG.REPOST_INTERVAL) then
-        local p = base(); p.Type = "Moon"; p.MoonPhase = "Full Moon"
-        p.timetonight = getSecondsToNightStart()
+    if getMoon() == "8/8" and getMoonPhase() == "Full Moon" then
+        event = true
+        if due("moon", CONFIG.REPOST_INTERVAL) then
+            local p = base(); p.Type = "Moon"; p.MoonPhase = "Full Moon"
+            p.timetonight = getSecondsToNightStart()
+            out[#out + 1] = p
+        end
+    end
+
+    if not event and #Players:GetPlayers() <= CONFIG.LOW_PLAYER_MAX and map
+       and os.clock() - startedAt >= CONFIG.LOW_PLAYER_WAIT and due("low", CONFIG.REPOST_INTERVAL) then
+        local p = base(); p.Type = "Low Player"
         out[#out + 1] = p
     end
 
